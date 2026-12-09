@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {analyze,destinationPath,reportHtml,LIMIT} from './path-check.mjs';
+const d='sites/Team/Docs';
+const codes=r=>r.rows.flatMap(r=>r.findings.map(f=>f.code));
+test('valid relative path with extension and decoded destination',()=>{const r=analyze(['Finance/Balance 2026.xlsx'],d);assert.equal(r.summary.clear,1);assert.equal(r.rows[0].cloudLength,(d+'/Finance/Balance 2026.xlsx').length)});
+test('400 is allowed and 401 is flagged',()=>{const size=400-d.length-1;assert.equal(analyze(['a'.repeat(size)],d).rows[0].cloudLength,400);assert.ok(!codes(analyze(['a'.repeat(size)],d)).includes('CLOUD_LENGTH'));assert.ok(codes(analyze(['a'.repeat(size+1)],d)).includes('CLOUD_LENGTH'))});
+test('encoded URL destination decoded once; literal percent in relative path preserved',()=>{assert.equal(destinationPath('https://tenant.sharepoint.com/sites/T/Shared%20Documents/'),'sites/T/Shared Documents');assert.equal(analyze(['A%20B.txt'],d).rows[0].path,'A%20B.txt')});
+test('sharing links and query URLs rejected',()=>{for(const s of ['https://x/:f:/s/t','https://x/sites/a?web=1']) assert.throws(()=>destinationPath(s))});
+test('absolute and traversal paths blocked',()=>{for(const s of ['C:\\x\\file.txt','/absolute/a.txt','../a.txt','a//b.txt'])assert.equal(analyze([s],d).summary.block,1)});
+test('reserved names and extensions, COM0 and _vti_ substring',()=>{for(const s of ['CON.txt','com0','LPT9.log','x_vti_y.txt','.lock','~$work.docx','desktop.ini'])assert.ok(codes(analyze([s],d)).includes('RESERVED_NAME'))});
+test('normal names not mistaken for devices',()=>{assert.equal(analyze(['context.txt','COM10.txt','auxiliary.txt'],d).summary.clear,3)});
+test('bad character and whitespace are not silently repaired',()=>{assert.ok(codes(analyze(['x/bad:name.txt',' folder/a.txt','ok/file.txt '],d)).includes('EDGE_SPACE'));assert.ok(codes(analyze(['x/bad:name.txt'],d)).includes('INVALID_CHARACTER'))});
+test('case duplicate flags both rows',()=>{const r=analyze(['A/File.txt','a/file.txt'],d);assert.equal(r.summary.block,2);assert.ok(r.rows.every(r=>r.findings.some(f=>f.code==='DUPLICATE_PATH')))});
+test('different folder case reported without blocking distinct children',()=>{const r=analyze(['A/one.txt','a/two.txt'],d);assert.equal(r.summary.block,0);assert.ok(codes(r).includes('FOLDER_CASE'))});
+test('Unicode normalization collision is a review',()=>{assert.ok(codes(analyze(['caf\u00e9.txt','cafe\u0301.txt'],d)).includes('UNICODE_COLLISION'))});
+test('UTF16 conservative units count surrogate pairs',()=>{assert.equal(analyze(['😀.txt'],d).rows[0].cloudLength,d.length+7)});
+test('local root checks separate from cloud',()=>{const r=analyze(['a'.repeat(240)+'.txt'],d,'C:\\Users\\Example\\OneDrive - Demo');assert.ok(codes(r).includes('DESKTOP_LENGTH'));assert.ok(!codes(r).includes('CLOUD_LENGTH'))});
+test('percent/hash and forms are conditional review',()=>{const r=analyze(['forms/a.txt','notes#1.txt'],d);assert.equal(r.summary.block,0);assert.equal(r.summary.review,2)});
+test('folder prefix applies only to folder',()=>{assert.equal(analyze(['゛file.txt'],d).summary.block,0);assert.equal(analyze(['゛folder/file.txt'],d).summary.block,1)});
+test('blank lines ignored, original line numbers retained',()=>{assert.equal(analyze(['','normal.txt'],d).rows[0].inputRow,2)});
+test('large inventory refused and report escapes HTML',()=>{assert.throws(()=>analyze(Array(LIMIT+1).fill('a'),d));const html=reportHtml(analyze(['<script>alert(1)</script>.txt'],d));assert.ok(!html.includes('<script>'));assert.ok(html.includes('&lt;script&gt;'))});
+test('representative 10000 path inventory',()=>{const r=analyze(Array.from({length:LIMIT},(_,i)=>`Department${i%10}/file-${i}.docx`),d);assert.equal(r.summary.total,LIMIT);assert.equal(r.summary.clear,LIMIT)});
+
