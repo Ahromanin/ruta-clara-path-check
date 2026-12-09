@@ -2,6 +2,8 @@
 
 [Open the free pilot](https://ruta-clara-path-check.adrianromanin.chatgpt.site) · [Practical guide](https://ruta-clara-path-check.adrianromanin.chatgpt.site/guide)
 
+[Guía en español: revisar rutas antes de una migración](GUIA.es.md)
+
 [Download the free review engine and synthetic example](https://github.com/Ahromanin/ruta-clara-path-check/releases/tag/v0.1.0) · [View the sample report source](sample-report.html)
 
 The sample is invented: six paths, four with blockers, one to review and one with no implemented rule triggered. Download `sample-report.html` from the release and open it locally to inspect the report before trying the checker. It is not a customer case or a measured migration outcome.
